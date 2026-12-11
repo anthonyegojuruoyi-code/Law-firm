@@ -122,6 +122,14 @@ quiz();
 
 /* ROCKET AI */
 var sample=null,hist=[],busy=false;
+/* Later: set window.ROCKET_API_URL = "https://your-worker.example/ask" to use a real AI backend (POST {question,history} -> {answer}). */
+window.ROCKET_API_URL=window.ROCKET_API_URL||"";
+function local(q){var w=(q.toLowerCase().match(/[a-z]{3,}/g)||[]).filter(function(x){return ["what","the","and","how","explain","does","mean","are","for","with","about","this","that","from","can","you","tell","why","when"].indexOf(x)<0});var best=[];
+ C.forEach(function(c,i){c[2].split("\n").forEach(function(l){var s=0,ll=l.toLowerCase();w.forEach(function(x){if(ll.indexOf(x)>=0)s+=2;if(c[1].toLowerCase().indexOf(x)>=0)s+=1});if(s>0)best.push([s,i,l])})});
+ best.sort(function(a,b){return b[0]-a[0]});
+ if(!best.length)return "I couldn’t find that in the book yet. Try asking about IRAC, precedent, Latin maxims, case briefs, exam technique, memorising or legal ethics.";
+ var top=best.slice(0,3),ch={};top.forEach(function(t){ch[t[1]]=1});
+ return top.map(function(t){return t[2]}).join("\n")+"\n**See:** "+Object.keys(ch).map(function(k){return "Chapter "+(+k+1)+" ("+C[k][1]+")"}).join(", ")}
 (async function(){try{if(window.claude)sample=await claude.use("sample")}catch(e){}})();
 ["What is IRAC?","Explain mens rea vs actus reus","How do I memorise cases?","What is stare decisis?"].forEach(function(t){var c=el("span","chip",t);c.onclick=function(){send(t)};$("#chips").appendChild(c)});
 function md(box,text){box.textContent="";text.split(/\n+/).forEach(function(l){if(!l.trim())return;var p=el("p");l=l.replace(/^#+\s*/,"").replace(/^[-*]\s+/,"• ");l.split(/\*\*(.+?)\*\*/).forEach(function(s,i){if(!s)return;p.appendChild(i%2?el("b",0,s):document.createTextNode(s))});box.appendChild(p)})}
@@ -135,7 +143,10 @@ async function send(q){q=(q||"").trim();if(!q||busy)return;busy=true;$("#q").val
  var iv=setInterval(function(){if(i<steps.length-1){i++;ul.appendChild(el("li",0,steps[i]))}},1300);
  var started=false;
  function stop(){clearInterval(iv);if(started)return;started=true;var s=Math.max(1,Math.round((Date.now()-t0)/1000));lab.textContent="Thought for "+s+"s";th.classList.add("done");th.open=false}
- if(!sample){stop();ans.textContent="ROCKET AI works when this page is opened in Claude and you allow the request. Please open the artifact link in Claude and try again.";busy=false;return}
+ if(!sample){var out;
+ if(window.ROCKET_API_URL){try{var rs=await fetch(window.ROCKET_API_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,history:hist.slice(-6)})});var js=await rs.json();out=js.answer}catch(e){}}
+ if(!out)out=local(q);
+ await new Promise(function(r){setTimeout(r,2600)});stop();md(ans,out);hist.push({r:"Student",t:q},{r:"ROCKET AI",t:out});busy=false;bot.scrollIntoView({block:"end"});return}
  var ctx=hist.slice(-6).map(function(m){return m.r+": "+m.t}).join("\n");
  var prompt="You are ROCKET AI, a friendly law-study tutor inside a Law Companion book app (topics: legal basics, vocabulary, IRAC, precedent, Latin maxims, case briefing, exams, memory techniques, legal ethics and technology). Answer clearly and concisely for a student: short paragraphs, **bold** key terms, one example, a one-line takeaway. Note when rules vary by country. Give general education, not legal advice. Do not quote copyrighted books.\n\nConversation so far:\n"+ctx+"\n\nStudent question: "+q;
  try{var r=await sample(prompt,{cache:false,onText:function(o){stop();md(ans,o.text);bot.scrollIntoView({block:"end"})}});stop();md(ans,r.text);hist.push({r:"Student",t:q},{r:"ROCKET AI",t:r.text})}
